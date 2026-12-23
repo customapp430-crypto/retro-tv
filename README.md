@@ -1,0 +1,35 @@
+# Retro TV
+
+Emulador de SNES para el navegador de la TV (pensado para VIDAA), manejable con control remoto, gamepad o teléfono.
+
+**App:** https://customapp430-crypto.github.io/retro-tv/
+
+Es una web estática sin compilación: cada push a `main` la publica. Para probarla en local: `python3 -m http.server` y abrir `http://localhost:8000`.
+
+## Cómo está hecha
+
+| Archivo | Qué hace |
+|---|---|
+| `js/app.js` | pantallas y menús |
+| `js/game.js`, `play.html`, `js/play.js` | el juego corre en un iframe; al salir se descarta y libera la memoria |
+| `js/input.js` | control remoto, teclado, gamepad y teléfono, convertidos a botones de SNES |
+| `js/link.js`, `phone.html`, `js/phone.js` | conexión con el teléfono por WebRTC |
+| `js/db.js`, `js/roms.js` | juegos y partidas en IndexedDB; lectura de `.sfc`, `.smc` y `.zip` |
+
+Los juegos y las partidas quedan sólo en el navegador de la TV. La conexión con el teléfono usa el servidor público de PeerJS para encontrarse; los archivos viajan por WebRTC.
+
+**No subir ROMs a este repo: es público.** Los juegos libres se descargan de [retrobrews/snes-games](https://github.com/retrobrews/snes-games), que tiene permiso de sus autores para distribuirlos.
+
+## Teclado
+
+Flechas, Z = B, X = A, A = Y, S = X, Q = L, W = R, Enter = Start, Shift = Select, Esc = menú.
+Con gamepad, Start + Select abre el menú.
+
+## Componentes de terceros
+
+- [Nostalgist.js](https://github.com/arianrhodsandlot/nostalgist) 0.23.0 (MIT)
+- [RetroArch](https://github.com/libretro/RetroArch) (GPL-3.0), binarios de [retroarch-emscripten-build](https://github.com/arianrhodsandlot/retroarch-emscripten-build) v1.22.2
+- [snes9x](https://github.com/libretro/snes9x) y [snes9x2005](https://github.com/libretro/snes9x2005): licencia propia, **sólo uso no comercial**
+- [PeerJS](https://github.com/peers/peerjs) 1.5.5 (MIT)
+- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 (MIT)
+- Tipografía [Archivo](https://github.com/Omnibus-Type/Archivo) (OFL 1.1)

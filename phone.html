@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#1c1a26">
+<title>Retro TV: teléfono</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/phone.css">
+</head>
+<body>
+<header><p id="status">Conectando con la TV…</p><button id="tab" hidden>Usar como control</button></header>
+<section id="send" hidden>
+  <h1>Enviar juegos a la TV</h1>
+  <p>Archivos .sfc, .smc o .zip. Van directo a la TV y se guardan sólo ahí.</p>
+  <label class="pick">Elegir archivos<input id="files" type="file" multiple></label>
+  <ul id="list"></ul>
+</section>
+<section id="pad" hidden>
+  <div class="sh"><button data-b="l">L</button><button data-b="r">R</button></div>
+  <div id="dpad" aria-label="Cruceta"><i></i></div>
+  <div class="mid"><button data-b="select">Select</button><button data-b="start">Start</button><button data-b="menu">Menú</button></div>
+  <div class="face"><button data-b="x">X</button><button data-b="y">Y</button><button data-b="a">A</button><button data-b="b">B</button></div>
+</section>
+<script src="vendor/peerjs.min.js"></script>
+<script type="module" src="js/phone.js"></script>
+</body>
+</html>

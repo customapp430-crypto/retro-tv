@@ -1,0 +1,28 @@
+@font-face{font-family:Archivo;src:url(../fonts/archivo.woff2) format("woff2");font-weight:100 900;font-display:swap}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:#1c1a26;color:#f4f1e8;font:400 17px/1.45 Archivo,system-ui,sans-serif;display:flex;flex-direction:column;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+[hidden]{display:none!important}
+button,.pick{font:inherit;font-weight:700;color:inherit;border:0;border-radius:10px;background:#38344b;padding:12px 16px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}
+header p{margin:0;color:#b9b3c9}
+h1{font-size:26px;line-height:1.15;margin:24px 0 8px}
+.pick{display:block;text-align:center;background:#f4f1e8;color:#1c1a26;margin:20px 0;padding:18px}
+.pick input{position:absolute;opacity:0;width:1px;height:1px}
+.pick:focus-within{outline:3px solid #edc046;outline-offset:3px}
+ul{list-style:none;margin:0;padding:0}
+li{padding:10px 0;overflow-wrap:anywhere}
+li small{display:block;color:#b9b3c9}
+#pad{flex:1;min-height:0;display:grid;grid-template:"s s" auto "d f" 1fr "m m" auto/1fr 1fr;gap:12px;padding-top:14px;touch-action:none;user-select:none;-webkit-user-select:none}
+.sh{grid-area:s;display:flex;justify-content:space-between}
+.sh button{width:42%;padding:18px}
+.mid{grid-area:m;display:flex;justify-content:center;gap:12px}
+#pad button.on{filter:brightness(1.5)}
+#dpad{grid-area:d;place-self:center;width:min(42vw,60vh);aspect-ratio:1;border-radius:50%;background:#2a2738;position:relative}
+#dpad::before,#dpad::after{content:"";position:absolute;background:#56506f;border-radius:8px}
+#dpad::before{inset:8% 35%}#dpad::after{inset:35% 8%}
+#dpad i{position:absolute;inset:40%;z-index:1;border-radius:50%;background:#1c1a26}
+.face{grid-area:f;place-self:center;width:min(42vw,60vh);aspect-ratio:1;position:relative}
+.face button{position:absolute;width:36%;height:36%;padding:0;border-radius:50%;font-size:20px;color:#fff}
+.face [data-b=x]{top:0;left:32%;background:#4f7fe0}.face [data-b=y]{top:32%;left:0;background:#3fa670}
+.face [data-b=a]{top:32%;right:0;background:#e0524a}.face [data-b=b]{bottom:0;left:32%;background:#edc046;color:#1c1a26}

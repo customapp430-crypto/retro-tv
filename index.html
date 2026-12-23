@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1c1a26">
+<title>Retro TV</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main id="library">
+  <header class="top">
+    <h1>Retro TV</h1>
+    <p id="padStatus" class="status"></p>
+    <nav>
+      <button data-f id="btnAdd">Agregar juegos</button>
+      <button data-f id="btnPad">Control</button>
+      <button data-f id="btnSettings">Ajustes</button>
+    </nav>
+  </header>
+  <section id="mine">
+    <h2>Tus juegos</h2>
+    <p id="empty" class="empty">Todavía no hay juegos tuyos. Agrega los que tengas desde el teléfono, o prueba uno de los libres.</p>
+    <div id="mineGrid" class="grid"></div>
+  </section>
+  <section>
+    <h2>Juegos libres</h2>
+    <p class="note">Hechos por aficionados y publicados gratis. Se descargan la primera vez que los abres.</p>
+    <div id="freeGrid" class="grid"></div>
+  </section>
+</main>
+<div id="game" hidden>
+  <div id="stage"></div>
+  <output id="fps" hidden></output>
+</div>
+<div id="layers"></div>
+<div id="toast" role="status"></div>
+<script src="vendor/peerjs.min.js" defer></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
