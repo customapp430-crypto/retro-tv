@@ -2,7 +2,8 @@ import * as db from "./db.js";
 import * as game from "./game.js";
 import * as input from "./input.js";
 import { button, ensureFocus, focus, focusables, h, move, openLayer, toast, topLayer } from "./nav.js";
-import { download, freeGames, importRom, MAX_BYTES } from "./roms.js";
+import { download, freeGames, importRom } from "./roms.js";
+import { ACCEPT, MAX_FILE, SYSTEMS, shortName, systemOf } from "./systems.js";
 import { onLink, openLink } from "./link.js";
 import qrcode from "../vendor/qrcode.mjs";
 
@@ -21,23 +22,38 @@ function card(title, detail, image, onclick) {
   return el;
 }
 
-async function renderLibrary(focusId) {
-  const games = await db.all("games");
-  games.sort((a, b) => (b.lastPlayed ?? b.added) - (a.lastPlayed ?? a.added));
+const inFilter = (g) => !SYSTEMS[db.settings.filter] || systemOf(g) === db.settings.filter;
+function renderFilter() {
+  $("filter").replaceChildren(...["all", ...Object.keys(SYSTEMS)].map((id) => {
+    const b = button(id === "all" ? "Todas" : shortName(id), async () => {
+      db.setSetting("filter", id);
+      for (const el of $("filter").children) el.setAttribute("aria-pressed", el === b);
+      await renderLibrary(null, true);
+    });
+    b.setAttribute("aria-pressed", id === (SYSTEMS[db.settings.filter] ? db.settings.filter : "all"));
+    return b;
+  }));
+}
+
+async function renderLibrary(focusId, keepFocus) {
+  const stored = await db.all("games");
+  const games = stored.filter(inFilter);
+  games.sort((a, b) => !!a.bios - !!b.bios || (b.lastPlayed ?? b.added) - (a.lastPlayed ?? a.added));
   urls.forEach(URL.revokeObjectURL);
   urls = [];
   const covers = Object.fromEntries(freeGames.map((g) => [g.id, g.cover]));
   $("mineGrid").replaceChildren(...games.map((g) => {
     let image = covers[g.id];
     if (g.shot) { image = URL.createObjectURL(new Blob([g.shot], { type: "image/png" })); urls.push(image); }
-    const el = card(g.title, g.lastPlayed ? `Jugado: ${when(g.lastPlayed)}` : "Sin jugar", image, () => openGame(g));
+    const el = card(g.title, `${shortName(systemOf(g))} · ${g.bios ? "BIOS" : g.lastPlayed ? when(g.lastPlayed) : "Sin jugar"}`, image, () => openGame(g));
     el.dataset.id = g.id;
     return el;
   }));
   $("empty").hidden = games.length > 0;
-  const have = new Set(games.map((g) => g.id));
-  $("freeGrid").replaceChildren(...freeGames.filter((g) => !have.has(g.id)).map((g) => card(g.title, g.author, g.cover, () => openFree(g))));
-  if (!topLayer() && !game.current()) {
+  $("freeArcade").hidden = db.settings.filter !== "arcade";
+  const have = new Set(stored.map((g) => g.id));
+  $("freeGrid").replaceChildren(...freeGames.filter((g) => inFilter(g) && !have.has(g.id)).map((g) => card(g.title, `${shortName(g.system)} · ${g.author}`, g.cover, () => openFree(g))));
+  if (!keepFocus && !topLayer() && !game.current()) {
     const target = focusId && document.querySelector(`[data-id="${CSS.escape(focusId)}"]`);
     focus(target || $("mineGrid").firstElementChild || $("freeGrid").firstElementChild);
   }
@@ -50,8 +66,28 @@ async function launch(g, resume) {
   finally { wait.close(); if (game.current()) game.resume(); }
 }
 
-async function openGame(g) {
-  const auto = await db.get("states", `${g.id}/${db.settings.core}/auto`);
+async function openGame(g, checked) {
+  if (g.bios) {
+    openLayer((l) => [
+      h("h2", { textContent: g.title }),
+      h("p", { textContent: `${g.file} no es un juego: lo necesitan otros juegos arcade para funcionar.` }),
+      h("div", { className: "list" }, button("Volver", l.close), button("Eliminar de esta TV", () => { l.close(); confirmDelete(g); })),
+    ]);
+    return;
+  }
+  const { missing } = checked ? { missing: [] } : await game.dependencies(g);
+  if (missing.length) {
+    openLayer((l) => [
+      h("h2", { textContent: `Puede faltar ${missing.map((m) => m.name).join(" y ")}` }),
+      h("p", { textContent: missing.some((m) => m.bios) ? "Es la BIOS de la placa original. Sin ella este juego no arranca, salvo que venga dentro del mismo archivo." : "Este juego es una versión de otro y puede usar parte de sus archivos." }),
+      h("div", { className: "list" },
+        button("Agregar archivos", () => { l.close(); openAdd(); }),
+        button("Abrir de todos modos", () => { l.close(); openGame(g, true); }),
+        button("Eliminar de esta TV", () => { l.close(); confirmDelete(g); })),
+    ]);
+    return;
+  }
+  const auto = await db.get("states", `${g.id}/${db.coreFor(systemOf(g))}/auto`);
   if (!auto) return launch(g, false);
   openLayer((l) => [
     h("h2", { textContent: g.title }),
@@ -81,7 +117,7 @@ async function fetchGame(url, name, extra) {
   finally { l.close(); }
 }
 async function openFree(f) {
-  const g = await fetchGame(f.url, f.file, { id: f.id, title: f.title });
+  const g = await fetchGame(f.url, f.file, { id: f.id, title: f.title, system: f.system });
   if (!g) return;
   await launch(g, false);
 }
@@ -108,11 +144,11 @@ function openAdd() {
   const status = h("p", { className: "mono", textContent: linkText });
   const field = h("input", { type: "url", placeholder: "https://…/juego.sfc", ariaLabel: "Dirección del juego" });
   field.dataset.f = "";
-  const file = h("input", { type: "file", accept: ".sfc,.smc,.fig,.swc,.zip", multiple: true, hidden: true });
+  const file = h("input", { type: "file", accept: ACCEPT, multiple: true, hidden: true });
   file.onchange = async () => {
     for (const f of file.files) {
       try {
-        if (f.size > MAX_BYTES) throw new Error(`${f.name} es demasiado grande para ser de SNES.`);
+        if (f.size > MAX_FILE) throw new Error(`${f.name} es demasiado grande.`);
         const g = await importRom(f.name, new Uint8Array(await f.arrayBuffer()));
         toast(`${g.title} agregado`);
       } catch (e) { toast(e.message, 6000); }
@@ -123,7 +159,7 @@ function openAdd() {
     h("h2", { textContent: "Agregar juegos" }),
     h("div", { className: "link" }, qr, h("ol", {},
       h("li", { textContent: "Escanea el código con el teléfono." }),
-      h("li", { textContent: "Elige tus archivos .sfc, .smc o .zip." }),
+      h("li", { textContent: "Elige tus juegos, sueltos o en .zip." }),
       h("li", { textContent: "El teléfono también sirve como control." }))),
     status,
     h("div", { className: "list" },
@@ -232,16 +268,30 @@ function openSettings() {
     return [options[at]?.[1] ?? options[0][1], () => { db.setSetting(key, options[(at + 1) % options.length][0]); l.render(); }];
   };
   const row = (label, key, options) => { const [text, next] = cycle(key, options); return button(label, next, text); };
+  const space = h("p", { className: "mono" });
+  navigator.storage?.estimate?.().then(({ usage, quota }) => {
+    const gb = (n) => (n < 1e9 ? `${Math.round(n / 1e6)} MB` : `${(n / 1e9).toFixed(1).replace(".", ",")} GB`);
+    space.textContent = `Espacio para juegos: ${gb(usage)} usados de ${gb(quota)} que permite este navegador.`;
+  }).catch(() => {});
+  const coreRow = (id) => {
+    const list = SYSTEMS[id].cores;
+    const at = Math.max(0, list.findIndex(([core]) => core === db.coreFor(id)));
+    return button(`Motor de ${SYSTEMS[id].name}`, () => {
+      db.setSetting("cores", { ...db.settings.cores, [id]: list[(at + 1) % list.length][0] });
+      l.render();
+    }, list[at][1]);
+  };
   const l = openLayer((api) => [
     h("h2", { textContent: "Ajustes" }),
     h("div", { className: "list" },
-      row("Motor", "core", [["snes9x", "Preciso"], ["snes9x2005", "Rápido"]]),
-      row("Formato de imagen", "aspect", [["4:3", "4:3, como en la época"], ["8:7", "8:7, píxeles cuadrados"]]),
+      ...["snes", "gba", "arcade"].map(coreRow),
+      row("Formato de imagen", "aspect", [["4:3", "Como en la época"], ["8:7", "Píxeles cuadrados"]]),
       row("Imagen", "smooth", [[false, "Píxeles nítidos"], [true, "Suavizada"]]),
       input.isTv ? row("Botón OK en el juego", "ok", [["b", "B"], ["a", "A"], ["start", "Start"]]) : null,
       row("Mostrar velocidad", "fps", [[false, "No"], [true, "Sí"]]),
       button("Listo", api.close)),
-    h("p", { textContent: "Si un juego va lento, usa el motor rápido. Cada motor guarda sus propios puntos de partida; las partidas guardadas dentro del juego sirven en los dos." }),
+    h("p", { textContent: "Si un juego va lento, cambia el motor de su consola. Cada motor guarda sus propias partidas; sólo en SNES las que se guardan dentro del juego sirven en los dos. En arcade, cada motor puede pedir una versión distinta del archivo, y MAME no permite guardar puntos en todos los juegos." }),
+    space,
   ]);
 }
 
@@ -261,12 +311,15 @@ async function openMenu() {
       return b;
     }), button("Volver", () => s.close())),
   ]);
+  const { keys, start = "Start", select = "Select" } = SYSTEMS[systemOf(g)];
   const l = openLayer(() => [
     h("h2", { textContent: g.title }),
+    keys ? h("p", { textContent: keys }) : null,
     h("div", { className: "list" },
       button("Seguir jugando", resumeGame),
-      button("Presionar Start", () => tap("start")),
-      button("Presionar Select", () => tap("select")),
+      select === "ficha" ? button("Poner una ficha", () => tap("select")) : null,
+      button(`Presionar ${start}`, () => tap("start")),
+      select && select !== "ficha" ? button(`Presionar ${select}`, () => tap("select")) : null,
       button("Guardar punto", () => slots("Guardar punto", async (n) => {
         try { await game.save(n); toast("Punto guardado"); } catch { toast("No se pudo guardar. Inténtalo de nuevo."); }
       })),
@@ -280,7 +333,7 @@ async function openMenu() {
       })),
   ], { onBack: resumeGame });
 }
-game.setOnSlow((fps) => toast(`El juego va a ${fps} fps. Prueba el motor rápido en Ajustes.`, 7000));
+game.setOnSlow((fps, system) => toast(`El juego va a ${fps} fps.${SYSTEMS[system].cores[1] ? " Prueba el otro motor en Ajustes." : ""}`, 7000));
 
 // ---------- Entrada ----------
 const held = {};
@@ -323,4 +376,5 @@ $("btnSettings").onclick = openSettings;
 addEventListener("gamepadconnected", () => { padStatus(); toast("Gamepad conectado"); });
 addEventListener("gamepaddisconnected", () => { padStatus(); if (game.running()) openMenu(); });
 padStatus();
+renderFilter();
 renderLibrary().catch((e) => { console.error(e); toast("Este navegador no permite guardar juegos.", 8000); });

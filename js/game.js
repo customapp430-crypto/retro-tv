@@ -1,5 +1,6 @@
 import * as db from "./db.js";
 import { BUTTONS } from "./input.js";
+import { SYSTEMS, systemOf, arcadeList, IS_BIOS } from "./systems.js";
 
 const root = document.getElementById("game");
 const stage = document.getElementById("stage");
@@ -11,7 +12,9 @@ export const current = () => cur;
 export const running = () => !!cur?.ready && !cur.paused;
 
 function layout() {
-  const [w, h] = db.settings.aspect === "4:3" ? [4, 3] : [8, 7];
+  if (!cur) return;
+  const sys = SYSTEMS[cur.system];
+  const [w, h] = (cur.game.aspect ?? (db.settings.aspect === "4:3" ? sys.tv ?? "4:3" : sys.px)).split(":").map(Number);
   const k = Math.min(innerWidth / w, innerHeight / h);
   stage.style.width = `${Math.floor(w * k)}px`;
   stage.style.height = `${Math.floor(h * k)}px`;
@@ -19,24 +22,43 @@ function layout() {
 addEventListener("resize", layout);
 
 const stateKey = (slot) => `${cur.game.id}/${cur.core}/${slot}`;
+// Los dos motores de SNES comparten el formato de la partida interna; en las otras consolas puede cambiar.
+const sramKey = (game, system, core) => (system === "snes" ? game.id : `${game.id}/${core}`);
+
+/** Archivos de los que depende un juego arcade: el juego original y la BIOS. */
+export async function dependencies(game) {
+  const files = [], missing = [];
+  if (!game.parent) return { files, missing };
+  const list = await arcadeList();
+  for (let name = game.parent; name; name = list[name]?.[1]) {
+    const bytes = await db.get("roms", `arcade-${name}`);
+    if (bytes) files.push({ name: `${name}.zip`, bytes });
+    else missing.push({ name: `${name}.zip`, bios: !!((list[name]?.[2] ?? 0) & IS_BIOS) });
+  }
+  return { files, missing };
+}
 
 export async function start(game, { resume }) {
-  const core = db.settings.core;
-  const [rom, sram, auto] = await Promise.all([
-    db.get("roms", game.id), db.get("sram", game.id), resume ? db.get("states", `${game.id}/${core}/auto`) : null,
+  const system = systemOf(game);
+  const core = db.coreFor(system);
+  const [{ files }, rom, sram, auto] = await Promise.all([
+    dependencies(game), db.get("roms", game.id), db.get("sram", sramKey(game, system, core)), resume ? db.get("states", `${game.id}/${core}/auto`) : null,
   ]);
   if (!rom) throw new Error("No está el archivo del juego. Agrégalo de nuevo.");
-  layout();
   root.hidden = false;
   const frame = document.createElement("iframe");
   frame.allow = "autoplay; gamepad; fullscreen";
   frame.src = "play.html";
-  const session = cur = { game, core, frame, paused: false, ready: false, hasSram: true };
+  const session = cur = { game, system, core, frame, paused: false, ready: false, hasSram: system !== "arcade" };
+  layout();
   try {
     await new Promise((ok, no) => { frame.onload = ok; frame.onerror = no; stage.replaceChildren(frame); });
     session.win = frame.contentWindow;
     if (!session.win.start) throw new Error("No se pudo cargar el emulador. Revisa la conexión.");
-    await session.win.start({ core, rom, sram, state: auto?.state, smooth: db.settings.smooth });
+    await session.win.start({
+      core, sram, state: auto?.state, smooth: db.settings.smooth, size: canvasSize(system, game),
+      roms: [{ name: game.file ?? "game.sfc", bytes: rom }, ...files],
+    });
   } catch (e) { stop(); throw e; }
   session.ready = true;
   frame.contentWindow.focus();
@@ -44,6 +66,11 @@ export async function start(game, { resume }) {
   await db.put("games", game.id, game);
   session.sramTimer = setInterval(() => { if (running()) saveSram().catch(() => {}); }, 20000);
   watchFps(session);
+}
+
+function canvasSize(system, game) {
+  const [w, h] = (game.aspect ?? "4:3").split(":").map(Number);
+  return system !== "arcade" ? SYSTEMS[system].size : w >= h ? [Math.round((768 * w) / h), 768] : [768, Math.round((768 * h) / w)];
 }
 
 let onSlow = () => {};
@@ -58,7 +85,7 @@ function watchFps(session) {
     fpsOut.value = `${fps} fps`;
     session.fps = fps;
     slow = session.paused || document.hidden ? 0 : fps < 50 ? slow + 1 : 0;
-    if (slow === 8 && !warned && session.core === "snes9x") { warned = true; onSlow(fps); }
+    if (slow === 8 && !warned && session.core === SYSTEMS[session.system].cores[0][0]) { warned = true; onSlow(fps, session.system); }
   }, 1000);
 }
 
@@ -77,7 +104,7 @@ async function saveSram() {
   if (!cur.hasSram || cur.savingSram) return;
   const s = cur;
   s.savingSram = true;
-  try { await db.put("sram", s.game.id, await timeout(s.win.saveSram(), 3000)); }
+  try { await db.put("sram", sramKey(s.game, s.system, s.core), await timeout(s.win.saveSram(), 3000)); }
   catch (e) { if (e.message === "timeout") s.hasSram = false; }
   finally { s.savingSram = false; }
 }

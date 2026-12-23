@@ -19,6 +19,9 @@ main{padding:2rem clamp(1rem,4vw,5rem) 4rem}
 h1{font-size:1.9rem;font-weight:800;letter-spacing:-.02em}
 .status{color:var(--soft);margin-right:auto}
 .top nav{display:flex;gap:.6rem;flex-wrap:wrap}
+#filter{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1.8rem}
+#filter button{padding:.45rem .9rem}
+#filter button[aria-pressed=true]:not(:focus){background:var(--b);color:var(--ink)}
 section{margin-bottom:2.6rem}
 h2{font-size:1.35rem;font-weight:700;margin-bottom:.3rem}
 .note,.empty{color:var(--soft);max-width:60ch}

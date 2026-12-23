@@ -65,7 +65,7 @@ async function send(file) {
       done();
     });
     conn.send({ t: "start", f, name: file.name, size: bytes.length });
-    if (bytes.length <= 13 * 1024 * 1024) pump(0);
+    if (bytes.length <= 64 * 1024 * 1024) pump(0);
   });
 }
 $("files").onchange = async (e) => {

@@ -1,3 +1,5 @@
+import { SYSTEMS } from "./systems.js";
+
 const STORES = ["games", "roms", "sram", "states"];
 let opening;
 
@@ -31,13 +33,15 @@ export const del = (store, key) => run(store, "readwrite", (s) => s.delete(key))
 export async function removeGame(id) {
   await Promise.all([
     del("games", id), del("roms", id), del("sram", id),
-    run("states", "readwrite", (s) => s.delete(IDBKeyRange.bound(id + "/", id + "/\uffff"))),
+    ...["sram", "states"].map((store) => run(store, "readwrite", (s) => s.delete(IDBKeyRange.bound(id + "/", id + "/\uffff")))),
   ]);
 }
 
-const DEFAULTS = { core: "snes9x", aspect: "4:3", smooth: false, ok: "b", fps: false };
+const DEFAULTS = { cores: {}, aspect: "4:3", smooth: false, ok: "b", fps: false };
 export const settings = { ...DEFAULTS };
 try { Object.assign(settings, JSON.parse(localStorage.getItem("settings") || "{}")); } catch {}
+if (settings.core) { settings.cores = { snes: settings.core, ...settings.cores }; delete settings.core; }
+export const coreFor = (system) => settings.cores[system] ?? SYSTEMS[system].cores[0][0];
 export function setSetting(key, value) {
   settings[key] = value;
   localStorage.setItem("settings", JSON.stringify(settings));
