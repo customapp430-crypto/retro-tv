@@ -47,8 +47,8 @@ h2{font-size:1.35rem;font-weight:700;margin-bottom:.3rem}
 .qr svg{width:100%;height:100%;display:block}
 .link ol{margin:0;padding-left:1.2rem}
 .link li{margin-bottom:.5rem}
-input[type=url]{width:100%;background:var(--panel);border:.15rem solid transparent;border-radius:.5rem;padding:.7rem 1rem}
-input[type=url]:focus{border-color:var(--focus)}
+input[type=url],input[type=search]{width:100%;background:var(--panel);border:.15rem solid transparent;border-radius:.5rem;padding:.7rem 1rem}
+input[type=url]:focus,input[type=search]:focus{border-color:var(--focus)}
 progress{width:100%;height:.6rem;margin-top:1rem;accent-color:var(--b)}
 .pad{display:grid;grid-template-columns:repeat(6,1fr);gap:.5rem;margin-top:1.3rem}
 .pad i{font-style:normal;font-weight:600;text-align:center;background:var(--panel);border-radius:.4rem;padding:.5rem .2rem}
@@ -63,4 +63,13 @@ progress{width:100%;height:.6rem;margin-top:1rem;accent-color:var(--b)}
 #fps{position:absolute;right:1rem;top:1rem;background:rgb(0 0 0/.7);padding:.2rem .6rem;border-radius:.3rem;font-variant-numeric:tabular-nums}
 #toast{position:fixed;left:50%;bottom:2rem;transform:translateX(-50%);z-index:9;background:var(--focus);color:var(--ink);font-weight:600;padding:.8rem 1.3rem;border-radius:.5rem;max-width:90vw}
 #toast:empty{display:none}
-@media (max-width:600px){.link{grid-template-columns:1fr}.pad{grid-template-columns:repeat(4,1fr)}.layer{padding:.6rem}.sheet{padding:1.2rem}}
+.letters{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:1rem}
+.letters button{padding:.4rem .6rem;min-width:2rem;text-align:center;font-size:.85rem}
+.letters button.active:not(:focus){background:var(--b);color:var(--ink)}
+.repo-grid{margin-top:1rem}
+.repo-grid .card .shot{aspect-ratio:1}
+.repo-nav{display:flex;gap:.5rem;margin-top:1rem}
+.repo-nav button{flex:1}
+.repo-grid .card b{font-size:.85rem}
+.sheet .repo-grid+.mono{margin-top:.6rem}
+@media (max-width:600px){.link{grid-template-columns:1fr}.pad{grid-template-columns:repeat(4,1fr)}.layer{padding:.6rem}.sheet{padding:1.2rem}.letters button{padding:.3rem .4rem;min-width:1.6rem;font-size:.75rem}}

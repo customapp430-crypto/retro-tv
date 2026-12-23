@@ -3,6 +3,7 @@ import * as game from "./game.js";
 import * as input from "./input.js";
 import { button, ensureFocus, focus, focusables, h, move, openLayer, toast, topLayer } from "./nav.js";
 import { download, freeGames, importRom } from "./roms.js";
+import * as repos from "./repos.js";
 import { ACCEPT, MAX_FILE, SYSTEMS, shortName, systemOf } from "./systems.js";
 import { onLink, openLink } from "./link.js";
 import qrcode from "../vendor/qrcode.mjs";
@@ -77,14 +78,38 @@ async function openGame(g, checked) {
   }
   const { missing } = checked ? { missing: [] } : await game.dependencies(g);
   if (missing.length) {
-    openLayer((l) => [
-      h("h2", { textContent: `Puede faltar ${missing.map((m) => m.name).join(" y ")}` }),
-      h("p", { textContent: missing.some((m) => m.bios) ? "Es la BIOS de la placa original. Sin ella este juego no arranca, salvo que venga dentro del mismo archivo." : "Este juego es una versión de otro y puede usar parte de sus archivos." }),
-      h("div", { className: "list" },
-        button("Agregar archivos", () => { l.close(); openAdd(); }),
-        button("Abrir de todos modos", () => { l.close(); openGame(g, true); }),
-        button("Eliminar de esta TV", () => { l.close(); confirmDelete(g); })),
-    ]);
+    openLayer((l) => {
+      const status = h("p", { className: "mono" });
+      const dlBtn = button("Descargar desde Internet Archive", async () => {
+        const mb = (n) => (n / 1048576).toFixed(1);
+        for (const m of missing) {
+          status.textContent = `Descargando ${m.name}…`;
+          try {
+            const rom = { file: encodeURIComponent(m.name), title: m.name };
+            const bytes = await repos.downloadRom("arcade", rom, (got, total) => {
+              status.textContent = total
+                ? `Descargando ${m.name}… ${mb(got)} / ${mb(total)} MB (${Math.round(got / total * 100)}%)`
+                : `Descargando ${m.name}… ${mb(got)} MB`;
+            });
+            await importRom(m.name, bytes);
+          } catch (e) { status.textContent = e.message; return; }
+        }
+        status.textContent = "";
+        l.close();
+        toast("BIOS descargada");
+        openGame(g, false);
+      });
+      return [
+        h("h2", { textContent: `Puede faltar ${missing.map((m) => m.name).join(" y ")}` }),
+        h("p", { textContent: missing.some((m) => m.bios) ? "Es la BIOS de la placa original. Sin ella este juego no arranca, salvo que venga dentro del mismo archivo." : "Este juego es una versión de otro y puede usar parte de sus archivos." }),
+        status,
+        h("div", { className: "list" },
+          dlBtn,
+          button("Agregar archivos", () => { l.close(); openAdd(); }),
+          button("Abrir de todos modos", () => { l.close(); openGame(g, true); }),
+          button("Eliminar de esta TV", () => { l.close(); confirmDelete(g); })),
+      ];
+    });
     return;
   }
   const auto = await db.get("states", `${g.id}/${db.coreFor(systemOf(g))}/auto`);
@@ -261,6 +286,132 @@ function assign() {
   show();
 }
 
+// ---------- Repositorios ----------
+function openRepos() {
+  const list = repos.getRepos();
+  if (!list.length) return openAddRepo();
+  if (list.length === 1) return openRepoBrowse(list[0]);
+  const l = openLayer((api) => [
+    h("h2", { textContent: "Repositorios" }),
+    h("div", { className: "list" },
+      ...list.map((r) => button(r.name, () => { api.close(); openRepoBrowse(r); }, r.name)),
+      button("Agregar repositorio", () => { api.close(); openAddRepo(); }),
+      button("Volver", api.close)),
+  ]);
+}
+
+function openAddRepo() {
+  const field = h("input", { type: "url", placeholder: "https://archive.org", ariaLabel: "Dirección del repositorio" });
+  field.dataset.f = "";
+  const l = openLayer((api) => [
+    h("h2", { textContent: "Agregar repositorio" }),
+    h("p", { textContent: "Pega la dirección del sitio. Se soporta Internet Archive." }),
+    h("div", { className: "list" },
+      field,
+      button("Agregar", () => {
+        const url = field.value.trim();
+        if (!url) return toast("Escribe la dirección del sitio.");
+        if (!repos.isSupported(url)) return toast("Ese sitio no está soportado todavía.");
+        const r = repos.addRepo(url);
+        if (!r) return toast("Ese repositorio ya está agregado.");
+        api.close();
+        toast(`${r.name} agregado`);
+        openRepoBrowse(r);
+      }),
+      button("Volver", api.close)),
+  ]);
+}
+
+function openRepoBrowse(repo) {
+  let system = "", allRoms = [], query = "";
+  const PAGE_SIZE = 60;
+  let page = 1, pages = 1;
+  const grid = h("div", { className: "grid repo-grid" });
+  const status = h("p", { className: "mono" });
+  const pageInfo = h("p", { className: "mono" });
+  const field = h("input", { type: "search", placeholder: "Buscar por nombre…", ariaLabel: "Buscar en repositorio" });
+  field.dataset.f = "";
+
+  const systemBar = h("div", { className: "letters" });
+  for (const s of repos.availableSystems()) {
+    const b = h("button", { textContent: s.name, onclick: () => loadSystem(s.id) });
+    b.dataset.f = "";
+    systemBar.append(b);
+  }
+
+  function filtered() {
+    const q = query.toLowerCase();
+    return q ? allRoms.filter((r) => r.title.toLowerCase().includes(q)) : allRoms;
+  }
+
+  function renderPage() {
+    const list = filtered();
+    pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+    if (page > pages) page = pages;
+    const slice = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+    grid.replaceChildren(...slice.map((rom) =>
+      card(rom.title, rom.size, "", () => downloadAndImport(system, rom))));
+    pageInfo.textContent = list.length ? `Página ${page} de ${pages} · ${list.length} juegos` : "";
+    if (!list.length && !status.textContent) status.textContent = "Sin resultados.";
+    if (document.activeElement !== field) focus(grid.firstElementChild || field);
+  }
+
+  async function loadSystem(sys) {
+    system = sys; page = 1; query = ""; field.value = "";
+    status.textContent = "Cargando lista…";
+    grid.replaceChildren();
+    pageInfo.textContent = "";
+    for (const b of systemBar.children) b.classList.toggle("active", b.textContent === repos.availableSystems().find((s) => s.id === sys)?.name);
+    try {
+      allRoms = await repos.browse(sys);
+      status.textContent = "";
+      renderPage();
+    } catch (e) { status.textContent = e.message; }
+  }
+
+  async function downloadAndImport(sys, rom) {
+    const mb = (n) => (n / 1048576).toFixed(1);
+    status.textContent = `Descargando ${rom.title}…`;
+    try {
+      const bytes = await repos.downloadRom(sys, rom, (got, total) => {
+        status.textContent = total
+          ? `Descargando ${rom.title}… ${mb(got)} / ${mb(total)} MB (${Math.round(got / total * 100)}%)`
+          : `Descargando ${rom.title}… ${mb(got)} MB`;
+      });
+      status.textContent = "Importando…";
+      const saved = await importRom(rom.file, bytes, { system: sys });
+      status.textContent = "";
+      toast(`${saved.title} importado`);
+      renderLibrary();
+    } catch (e) {
+      status.textContent = e.message;
+    }
+  }
+
+  field.oninput = () => { query = field.value; page = 1; renderPage(); };
+
+  const prevBtn = button("← Anterior", () => { if (page > 1) { page--; renderPage(); } });
+  const nextBtn = button("Siguiente →", () => { if (page < pages) { page++; renderPage(); } });
+
+  const l = openLayer((api) => [
+    h("h2", { textContent: repo.name }),
+    systemBar,
+    field,
+    status,
+    grid,
+    pageInfo,
+    h("div", { className: "repo-nav" }, prevBtn, nextBtn),
+    h("div", { className: "list" },
+      button("Volver", api.close),
+      button("Eliminar repositorio", () => {
+        repos.removeRepo(repo.id);
+        api.close();
+        toast(`${repo.name} eliminado`);
+      })),
+  ]);
+  loadSystem("snes");
+}
+
 // ---------- Ajustes ----------
 function openSettings() {
   const cycle = (key, options) => {
@@ -371,6 +522,7 @@ window.retroKey = input.handleKey;
 document.addEventListener("visibilitychange", () => { if (document.hidden) openMenu(); });
 
 $("btnAdd").onclick = openAdd;
+$("btnRepos").onclick = openRepos;
 $("btnPad").onclick = openPad;
 $("btnSettings").onclick = openSettings;
 addEventListener("gamepadconnected", () => { padStatus(); toast("Gamepad conectado"); });
