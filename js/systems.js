@@ -18,7 +18,7 @@ export const shortName = (id) => SYSTEMS[id].short ?? SYSTEMS[id].name;
 export const ACCEPT = [...Object.values(SYSTEMS).flatMap((s) => s.ext), "bin", "zip"].map((e) => "." + e).join(",");
 
 const MB = 1024 * 1024;
-export const MAX_FILE = 64 * MB;
+export const MAX_FILE = 160 * MB;
 export const MAX_CART = 33 * MB;
 
 let arcade;

@@ -1,3 +1,5 @@
+import { MAX_FILE } from "./systems.js";
+
 const $ = (id) => document.getElementById(id);
 const status = $("status");
 const id = location.hash.slice(1);
@@ -65,7 +67,7 @@ async function send(file) {
       done();
     });
     conn.send({ t: "start", f, name: file.name, size: bytes.length });
-    if (bytes.length <= 64 * 1024 * 1024) pump(0);
+    if (bytes.length <= MAX_FILE) pump(0);
   });
 }
 $("files").onchange = async (e) => {

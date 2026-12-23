@@ -35,7 +35,7 @@ function accept(conn) {
   conn.on("data", async (m) => {
     if (m?.t === "btn") return phonePress(conn.peer, m.b, !!m.d);
     if (m?.t === "start") {
-      if (!(m.size > 0 && m.size <= MAX_FILE)) return conn.send({ t: "error", f: m.f, text: "El archivo es demasiado grande. El máximo es 64 MB." });
+      if (!(m.size > 0 && m.size <= MAX_FILE)) return conn.send({ t: "error", f: m.f, text: "El archivo es demasiado grande. El máximo es 160 MB." });
       files.set(m.f, { name: String(m.name), size: m.size, got: 0, bytes: new Uint8Array(m.size) });
       return;
     }
